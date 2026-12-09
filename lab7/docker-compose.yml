@@ -1,0 +1,57 @@
+x-service: &service
+  build: ./service
+  image: lab7-service:local
+  depends_on:
+    db:
+      condition: service_healthy
+  environment: &service-env
+    DB_HOST: db
+    DB_PORT: '5432'
+    DB_NAME: lab7
+    DB_USER: lab7
+    DB_PASSWORD: lab7
+    STATE_MODE: ${STATE_MODE:-db}
+    ENABLE_JOBS: ${ENABLE_JOBS:-1}
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: lab7
+      POSTGRES_USER: lab7
+      POSTGRES_PASSWORD: lab7
+    volumes:
+      - lab7-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab7 -d lab7"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  service1:
+    <<: *service
+    environment:
+      <<: *service-env
+      INSTANCE_ID: instance-1
+      PORT: '5001'
+  service2:
+    <<: *service
+    environment:
+      <<: *service-env
+      INSTANCE_ID: instance-2
+      PORT: '5002'
+  service3:
+    <<: *service
+    environment:
+      <<: *service-env
+      INSTANCE_ID: instance-3
+      PORT: '5003'
+  balancer:
+    build: ./balancer
+    environment:
+      PORT: '8000'
+      INSTANCES: service1:5001,service2:5002,service3:5003
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on: [service1, service2, service3]
+volumes:
+  lab7-data:
